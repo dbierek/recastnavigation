@@ -236,25 +236,38 @@ void addSquareContour(rcContourSet& cset, const int index, const int x0, const i
 	}
 }
 
-// A flat square, and a square with one corner raised 0.5 m, side by side.
+// Four squares side by side: flat, with one corner raised 0.5 m, tilted along x but exactly planar, and with one
+// corner raised by a single cell height (0.1 m).
 void buildSquares(rcContourSet& cset)
 {
 	cset.cs = 0.1f;
 	cset.ch = 0.1f;
-	cset.width = 50;
+	cset.width = 110;
 	cset.height = 20;
 	cset.borderSize = 0;
 	cset.maxError = 1.3f;
 	const float bmin[3] = { 0.0f, 0.0f, 0.0f };
-	const float bmax[3] = { 5.0f, 1.0f, 2.0f };
+	const float bmax[3] = { 11.0f, 1.0f, 2.0f };
 	rcVcopy(cset.bmin, bmin);
 	rcVcopy(cset.bmax, bmax);
-	cset.nconts = 2;
-	cset.conts = (rcContour*)rcAlloc(sizeof(rcContour) * 2, RC_ALLOC_PERM);
+	cset.nconts = 4;
+	cset.conts = (rcContour*)rcAlloc(sizeof(rcContour) * 4, RC_ALLOC_PERM);
 	const int flat[4] = { 0, 0, 0, 0 };
 	const int bent[4] = { 0, 0, 5, 0 };
+	const int tilted[4] = { 0, 0, 5, 5 };
+	const int slightlyBent[4] = { 0, 0, 1, 0 };
 	addSquareContour(cset, 0, 0, flat);
 	addSquareContour(cset, 1, 30, bent);
+	addSquareContour(cset, 2, 60, tilted);
+	addSquareContour(cset, 3, 90, slightlyBent);
+}
+
+int countPolysWithVerts(const rcPolyMesh& mesh, const int count)
+{
+	int result = 0;
+	for (int i = 0; i < mesh.npolys; ++i)
+		result += polyVertexCount(mesh, i) == count ? 1 : 0;
+	return result;
 }
 }
 
@@ -264,11 +277,11 @@ TEST_CASE("rcBuildPolyMesh plane error limit", "[polymesh]")
 	rcContourSet cset;
 	buildSquares(cset);
 
-	SECTION("Without a limit, the bent square is merged into one polygon")
+	SECTION("Without a limit, every square is merged into one polygon, bent or not")
 	{
 		rcPolyMesh mesh;
 		REQUIRE(rcBuildPolyMesh(&context, cset, 6, mesh));
-		REQUIRE(mesh.npolys == 2);
+		REQUIRE(mesh.npolys == 4);
 		float worst = 0.0f;
 		for (int i = 0; i < mesh.npolys; ++i)
 			worst = rcMax(worst, maxPolyPlaneError(mesh, i));
@@ -287,18 +300,24 @@ TEST_CASE("rcBuildPolyMesh plane error limit", "[polymesh]")
 			REQUIRE(negative.polys[i] == unlimited.polys[i]);
 	}
 
-	SECTION("With a limit, the bent square stays two triangles and the flat square is still merged")
+	SECTION("With a limit, the bent square stays two triangles and the others are merged")
 	{
 		const float maxPlaneError = 0.05f;
 		rcPolyMesh mesh;
 		REQUIRE(rcBuildPolyMesh(&context, cset, 6, maxPlaneError, mesh));
-		REQUIRE(mesh.npolys == 3);
-		int quads = 0;
+		REQUIRE(mesh.npolys == 5);
+		REQUIRE(countPolysWithVerts(mesh, 4) == 3);
 		for (int i = 0; i < mesh.npolys; ++i)
-		{
 			REQUIRE(maxPolyPlaneError(mesh, i) <= maxPlaneError);
-			quads += polyVertexCount(mesh, i) == 4 ? 1 : 0;
-		}
-		REQUIRE(quads == 1);
+	}
+
+	SECTION("With a limit of zero, only exactly planar squares are merged")
+	{
+		rcPolyMesh mesh;
+		REQUIRE(rcBuildPolyMesh(&context, cset, 6, 0.0f, mesh));
+		REQUIRE(mesh.npolys == 6);
+		REQUIRE(countPolysWithVerts(mesh, 4) == 2);
+		for (int i = 0; i < mesh.npolys; ++i)
+			REQUIRE(maxPolyPlaneError(mesh, i) <= 1e-5f);
 	}
 }

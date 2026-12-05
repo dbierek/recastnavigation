@@ -1328,7 +1328,8 @@ bool rcBuildPolyMesh(rcContext* ctx, const rcContourSet& cset, const int nvp, rc
 /// as by the overload without @p maxPlaneError. A merge is skipped when any vertex of the merged polygon would lie
 /// more than @p maxPlaneError above or below the plane fitted to its vertices, so a polygon with more than three
 /// vertices is flat, or follows one flight of stairs, rather than bending over the surface beneath it. The triangles
-/// themselves are always planar.
+/// themselves are always planar. A limit of zero only merges polygons whose vertices are exactly coplanar, tested
+/// in voxel coordinates with integer arithmetic.
 ///
 /// @ingroup recast
 /// @param[in,out]	ctx				The build context to use during the operation.
@@ -1336,7 +1337,7 @@ bool rcBuildPolyMesh(rcContext* ctx, const rcContourSet& cset, const int nvp, rc
 /// @param[in]		nvp				The maximum number of vertices allowed for polygons generated during the
 ///									contour to polygon conversion process. [Limit: >= 3]
 /// @param[in]		maxPlaneError	The largest height a merged polygon's vertices may lie from its plane, or a
-///									negative value for no limit. [Units: wu]
+///									negative value for no limit, or zero for exactly coplanar. [Units: wu]
 /// @param[out]		mesh			The resulting polygon mesh. (Must be re-allocated if passed a mesh more than once.)
 /// @returns True if the operation completed successfully.
 bool rcBuildPolyMesh(rcContext* ctx, const rcContourSet& cset, const int nvp, float maxPlaneError, rcPolyMesh& mesh);

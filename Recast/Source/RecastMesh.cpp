@@ -463,6 +463,53 @@ struct rcPolyPlaneLimit
 	float maxError;
 };
 
+/// Whether every vertex of the polygon made of pa and pb lies exactly on one plane, tested in voxel coordinates with
+/// integer arithmetic.
+static bool isMergedPolyExactlyPlanar(const unsigned short* pa, const int na, const unsigned short* pb, const int nb,
+									  const unsigned short* verts)
+{
+	const unsigned short* polys[2] = { pa, pb };
+	const int counts[2] = { na, nb };
+	const unsigned short* origin = &verts[pa[0] * 3];
+	// The normal of the first two edges from the origin that are not parallel.
+	long long normal[3] = { 0, 0, 0 };
+	long long first[3] = { 0, 0, 0 };
+	bool hasFirst = false;
+	for (int p = 0; p < 2 && normal[0] == 0 && normal[1] == 0 && normal[2] == 0; ++p)
+	{
+		for (int i = 0; i < counts[p]; ++i)
+		{
+			const unsigned short* v = &verts[polys[p][i] * 3];
+			const long long d[3] = { (long long)v[0] - origin[0], (long long)v[1] - origin[1], (long long)v[2] - origin[2] };
+			if (d[0] == 0 && d[1] == 0 && d[2] == 0)
+				continue;
+			if (!hasFirst)
+			{
+				first[0] = d[0]; first[1] = d[1]; first[2] = d[2];
+				hasFirst = true;
+				continue;
+			}
+			normal[0] = first[1] * d[2] - first[2] * d[1];
+			normal[1] = first[2] * d[0] - first[0] * d[2];
+			normal[2] = first[0] * d[1] - first[1] * d[0];
+			if (normal[0] != 0 || normal[1] != 0 || normal[2] != 0)
+				break;
+		}
+	}
+	for (int p = 0; p < 2; ++p)
+	{
+		for (int i = 0; i < counts[p]; ++i)
+		{
+			const unsigned short* v = &verts[polys[p][i] * 3];
+			const long long dot = normal[0] * ((long long)v[0] - origin[0]) + normal[1] * ((long long)v[1] - origin[1]) +
+				normal[2] * ((long long)v[2] - origin[2]);
+			if (dot != 0)
+				return false;
+		}
+	}
+	return true;
+}
+
 /// Whether every vertex of the polygon made of pa and pb lies within the limit's height of the plane fitted to them.
 static bool isMergedPolyPlanar(const unsigned short* pa, const int na, const unsigned short* pb, const int nb,
 							   const unsigned short* verts, const rcPolyPlaneLimit& limit)
@@ -568,7 +615,9 @@ static int getPolyMergeValue(unsigned short* pa, unsigned short* pb,
 	if (!uleft(&verts[va*3], &verts[vb*3], &verts[vc*3]))
 		return -1;
 	
-	if (planeLimit.maxError >= 0.0f && !isMergedPolyPlanar(pa, na, pb, nb, verts, planeLimit))
+	if (planeLimit.maxError == 0.0f && !isMergedPolyExactlyPlanar(pa, na, pb, nb, verts))
+		return -1;
+	if (planeLimit.maxError > 0.0f && !isMergedPolyPlanar(pa, na, pb, nb, verts, planeLimit))
 		return -1;
 	
 	va = pa[ea];
